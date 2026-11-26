@@ -8,6 +8,8 @@ import re
 import secrets
 import sqlite3
 import time
+import tempfile
+from io import BytesIO
 from datetime import datetime, timedelta, timezone
 from contextlib import contextmanager
 from pathlib import Path
@@ -16,6 +18,7 @@ from flask import Response, Flask, abort, redirect, render_template, request, se
 from markupsafe import Markup, escape
 from werkzeug.security import check_password_hash
 import pptx_preview
+import pptx_motion
 import library_store
 
 ROOT = Path(os.environ.get('SLIDES_ROOT', '/library')).resolve()
@@ -79,7 +82,9 @@ def logged_in():
 
 @app.before_request
 def protect():
-    request.max_content_length=105*1024*1024 if request.endpoint=='upload' else 1024*1024 if request.endpoint=='motion' else 160000 if request.endpoint=='presenter' else 16384
+    limits = {'upload': 105 * 1024 * 1024, 'html_pptx_motion': 17 * 1024 * 1024,
+              'motion': 1024 * 1024, 'presenter': 160000}
+    request.max_content_length = limits.get(request.endpoint, 16384)
     g.revision = None
     g.revision_deck = None
     if request.routing_exception is not None and request.routing_exception.code==404:
@@ -498,6 +503,44 @@ def viewer(name,filename,revision=None):
     if not entry:
         abort(404)
     return deck_view(entry,filename)
+
+
+@app.post('/html-pptx-motion/<name>/<path:filename>')
+@app.post('/r/<int:revision>/html-pptx-motion/<name>/<path:filename>')
+def html_pptx_motion(name, filename, revision=None):
+    require_csrf()
+    source = safe_file(name + '/' + filename)
+    if not source.is_file() or source.suffix.lower() != '.html':
+        abort(404)
+    with source.open('rb') as file:
+        raw = file.read(pptx_motion.XML_LIMIT + 1)
+    if len(raw) > pptx_motion.XML_LIMIT:
+        abort(422, description='HTML animation instructions exceed 8 MB.')
+    if hashlib.sha256(raw).hexdigest() != request.form.get('html_sha256'):
+        abort(409, description='The HTML source changed. Reload before exporting.')
+    upload = request.files.get('pptx')
+    if upload is None:
+        abort(422, description='The generated PowerPoint is missing.')
+    generated = upload.stream.read(16 * 1024 * 1024 + 1)
+    if len(generated) > 16 * 1024 * 1024:
+        abort(422, description='Animated HTML exports are limited to 16 MB.')
+    try:
+        with tempfile.TemporaryDirectory(prefix='slides-html-pptx-') as work:
+            base = Path(work) / 'source.pptx'
+            output = Path(work) / 'animated.pptx'
+            base.write_bytes(generated)
+            plan, issues, _ = pptx_motion.from_html(raw.decode('utf-8'), pptx_motion.Document(base))
+            if issues:
+                abort(422, description=' '.join(issues))
+            if plan['steps']:
+                pptx_motion.apply(base, output, plan)
+                generated = output.read_bytes()
+    except (ValueError, RecursionError) as error:
+        abort(422, description=str(error) if isinstance(error, pptx_motion.MotionError)
+              else 'Could not read the generated PowerPoint or animation instructions.')
+    return send_file(BytesIO(generated), as_attachment=True, download_name=source.stem + '.pptx',
+                     mimetype='application/vnd.openxmlformats-officedocument.presentationml.presentation',
+                     conditional=False)
 
 
 @app.post('/shares/bulk')

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { pathFor, useCsrf } from "../composables/api";
 import type { ViewerData } from "../types";
 import {
   usePresentationChannel,
@@ -15,6 +16,65 @@ const frame = ref<HTMLIFrameElement>(),
   sharing = ref(false),
   audience = ref(new URLSearchParams(location.search).get("audience") === "1"),
   popupMessage = ref("");
+const csrf = useCsrf();
+const exporting = ref(false);
+const exportError = ref("");
+async function downloadPptx() {
+  if (exporting.value || !frame.value) return;
+  exporting.value = true;
+  exportError.value = "";
+  try {
+    const { convertHtmlDeck } = await import("../html-pptx");
+    const { blob, htmlSha } = await convertHtmlDeck(
+      frame.value,
+      props.data.source,
+      position.value.count,
+    );
+    const link = document.createElement("a");
+    let file = blob;
+    if (htmlSha) {
+      const form = new FormData();
+      form.set("csrf", csrf);
+      form.set("html_sha256", htmlSha);
+      form.set("pptx", blob, "source.pptx");
+      const response = await fetch(
+        pathFor(
+          "html-pptx-motion",
+          props.data.name,
+          props.data.filename,
+          props.data.revision,
+        ),
+        { method: "POST", body: form, headers: { Accept: "application/json" } },
+      );
+      const type = response.headers.get("Content-Type");
+      if (type?.includes("application/json"))
+        throw new Error((await response.json()).error);
+      if (!response.ok || !type?.includes("presentationml.presentation")) {
+        throw new Error(
+          "Could not apply PowerPoint animations. Refresh and try again.",
+        );
+      }
+      file = await response.blob();
+    }
+    const url = URL.createObjectURL(file);
+    link.href = url;
+    link.download = props.data.filename
+      .split("/")
+      .pop()!
+      .replace(/\.html$/i, ".pptx");
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+  } catch (error) {
+    exportError.value =
+      error instanceof Error
+        ? error.message
+        : "Could not generate PowerPoint. Try again.";
+  } finally {
+    exporting.value = false;
+  }
+}
 const param = new URLSearchParams(location.search).get("channel");
 const channel = /^[a-zA-Z0-9_-]{24,80}$/.test(param || "")
   ? param!
@@ -135,6 +195,15 @@ onBeforeUnmount(() => {
           >Download PPTX ↓</a
         >
       </div>
+      <UiButton
+        v-if="data.active_format === 'html' && !data.formats.download_pptx"
+        :disabled="exporting"
+        @click="downloadPptx"
+        >{{ exporting ? "Generating PPTX…" : "Download PPTX ↓" }}</UiButton
+      >
+      <p role="status" v-if="exporting || exportError">
+        {{ exportError || "Converting slides to PowerPoint…" }}
+      </p>
       <AnimatedPptx
         v-if="data.active_format === 'pptx'"
         :name="data.name"

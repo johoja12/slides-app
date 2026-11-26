@@ -44,7 +44,7 @@ Optional `metadata.json`:
 {"title":"Example presentation", "description":"A concise description", "formats":{"html":"index.html","pptx":"example.pptx"}}
 ```
 
-Explicit `formats` pair matching HTML/PPTX files; single unambiguous candidates can be paired automatically. Downloading PPTX returns the original file. Previews are disposable cache files under `state/pptx`, keyed by original file identity; never replace source files with rendered derivatives.
+Explicit `formats` pair matching HTML/PPTX files; single unambiguous candidates can be paired automatically. When a linked PPTX exists, **Download PPTX** returns the original file. Previews are disposable cache files under `state/pptx`, keyed by original file identity; never replace source files with rendered derivatives.
 
 Modification dates use the latest deck/supporting-asset modification time, excluding metadata, hidden files and symlinks. Preserve timestamps when copying decks if you want the original dates retained. Sorting supports A–Z, Z–A, newest first and oldest first.
 
@@ -163,7 +163,13 @@ For mounted-source deployments, run the production build before copying source. 
 
 Supported native effects are appear/disappear, fade in/out, wipe in, fly in, zoom in, finite movement paths and scaling. Steps can start on click, with the previous group or after the previous parallel group finishes, with durations/delays in milliseconds. Movement coordinates are offsets relative to slide width/height, starting at `[0,0]`; scale values multiply the original width/height. Appear/disappear change visibility instantly; their duration reserves time before a following step. Existing timelines on affected slides require explicit replacement; timelines on other slides are retained. The library's LibreOffice previews remain static. Actual animation appearance and playback must be checked in desktop PowerPoint Slide Show; package validation and LibreOffice rendering do not prove playback fidelity.
 
-The adapter adds PresentationML timing to **existing native PPTX objects**. It does not reconstruct objects from a flattened picture or infer arbitrary JavaScript/canvas/WebGL motion. The existing HTML-to-PPTX generator is external to this repository; its integration point is the annotation/manifest contract below. Have it keep stable unique object names, export static editable objects, then call this postprocessor. Unknown effects, missing/ambiguous targets and stale source fingerprints produce errors instead of silent substitutions. This first version does not translate general CSS keyframes, easing curves, loops, Morph, media playback or arbitrary object-trigger interactions.
+The adapter adds PresentationML timing to **existing native PPTX objects**. It does not reconstruct objects from a flattened picture or infer arbitrary JavaScript/canvas/WebGL motion. External HTML-to-PPTX generators can also use the annotation/manifest contract below. Have them keep stable unique object names, export editable objects, then call this postprocessor. Unknown effects, missing/ambiguous targets and stale source fingerprints produce errors instead of silent substitutions. This first version does not translate general CSS keyframes, easing curves, loops, Morph, media playback or arbitrary object-trigger interactions.
+
+### Download HTML decks as PowerPoint
+
+In the signed-in standard HTML viewer, **Download PPTX** converts the displayed deck in the browser when there is no linked PowerPoint. Use semantic `[data-slide]` sections to expose each slide in order. The converter can also handle common static `.slide` markup and single-page HTML. Text and supported shapes remain editable. Layout follows the current browser viewport. Some CSS, fonts, remote assets and media may render differently or be omitted. Decks that reuse a single DOM or canvas stage for multiple slides need a linked PowerPoint.
+
+Use exact `data-pptx-text` bindings or an inline semantic animation plan to apply the existing native animation exporter to generated slides. Bindings must resolve to an editable object that the converter produced. Use the PowerPoint editor or an external exporter when you need stable custom shape names. Animated exports send the generated file back to the signed-in app for processing, with a 16 MB upload limit. Source files and library revisions remain unchanged.
 
 ### Exporter contract
 

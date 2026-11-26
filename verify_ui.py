@@ -1,5 +1,6 @@
 """Optional browser regression checks: pip install playwright; playwright install chromium."""
 import importlib.util
+from zipfile import ZipFile
 import json
 import os
 from pathlib import Path
@@ -43,7 +44,7 @@ with tempfile.TemporaryDirectory(prefix='slides-ui-') as temporary:
     thread.start()
     try:
         with sync_playwright() as playwright:
-            browser = playwright.chromium.launch()
+            browser = playwright.chromium.launch(args=['--ignore-certificate-errors'])
             context = browser.new_context(ignore_https_errors=True, viewport={'width': 1440, 'height': 1000})
             page = context.new_page()
             errors = []
@@ -285,6 +286,73 @@ with tempfile.TemporaryDirectory(prefix='slides-ui-') as temporary:
             presenter.locator('#open-audience').click()
             expect(presenter.locator('#connection')).to_contain_text('Popup blocked')
             presenter.close()
+            # On-demand export preserves DOM slide order and leaves the viewed slide selected.
+            html_export = root / 'html-export'
+            html_export.mkdir()
+            html_source = html_export / 'index.html'
+            html = ('<section data-slide data-pptx-slide="1" style="width:320px;height:180px">'
+                    '<h1 data-pptx-animation="fade-in" data-pptx-text="First slide">First slide</h1></section>'
+                    '<section data-slide style="width:320px;height:180px"><h1>Second slide</h1></section>')
+            html_source.write_text(html)
+            original_html = (html_source.read_bytes(), html_source.stat().st_mtime_ns)
+            view = origin + '/view/html-export/index.html'
+            for width in (1440, 390):
+                page.set_viewport_size({'width': width, 'height': 900})
+                page.goto(view + '#2')
+                deck = page.frame_locator('iframe')
+                expect(deck.locator('section').get_by_text('Second slide')).to_be_visible()
+                button = page.get_by_role('button', name='Download PPTX')
+                if width == 1440:
+                    page.route('**/html-pptx-motion/**', lambda route: route.fulfill(
+                        status=422, content_type='application/json', body='{"error":"Synthetic conversion failure"}'))
+                    button.click()
+                    expect(page.get_by_role('status')).to_contain_text('Synthetic conversion failure')
+                    expect(button).to_be_enabled()
+                    page.unroute('**/html-pptx-motion/**')
+                with page.expect_download() as pending:
+                    button.click()
+                assert pending.value.suggested_filename == 'index.pptx'
+                with ZipFile(pending.value.path()) as pptx:
+                    first = pptx.read('ppt/slides/slide1.xml')
+                    assert b'First slide' in first and b'<p:timing>' in first
+                    assert b'Second slide' in pptx.read('ppt/slides/slide2.xml')
+                expect(deck.locator('section').get_by_text('Second slide')).to_be_visible()
+                expect(deck.locator('section').get_by_text('First slide')).to_be_hidden()
+                assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+            assert (html_source.read_bytes(), html_source.stat().st_mtime_ns) == original_html
+            with module.app.test_request_context():
+                revision = module.checkpoint('html-export')
+            html_source.write_text('<h1>New current deck</h1>')
+            historical = origin + f'/r/{revision}/view/html-export/index.html'
+            page.goto(historical)
+            with page.expect_download() as pending:
+                page.get_by_role('button', name='Download PPTX').click()
+            with ZipFile(pending.value.path()) as pptx:
+                assert b'First slide' in pptx.read('ppt/slides/slide1.xml')
+                assert b'Second slide' in pptx.read('ppt/slides/slide2.xml')
+            page.goto(view)
+            with page.expect_download() as pending:
+                page.get_by_role('button', name='Download PPTX').click()
+            with ZipFile(pending.value.path()) as pptx:
+                assert b'New current deck' in pptx.read('ppt/slides/slide1.xml')
+                assert 'ppt/slides/slide2.xml' not in pptx.namelist()
+            motion_url = origin + f'/r/{revision}/html-pptx-motion/html-export/index.html'
+            assert context.request.post(motion_url, max_redirects=0).status == 400
+            anonymous = playwright.request.new_context(ignore_https_errors=True)
+            try:
+                assert anonymous.post(motion_url, max_redirects=0).status == 302
+            finally:
+                anonymous.dispose()
+            page.goto(view + '?audience=1')
+            expect(page.get_by_role('button', name='Download PPTX')).to_have_count(0)
+            linked = make_pptx(html_export / 'index.pptx')
+            for width in (1440, 390):
+                page.set_viewport_size({'width': width, 'height': 900})
+                page.goto(view)
+                with page.expect_download() as pending:
+                    page.get_by_role('link', name='Download PPTX').click()
+                assert Path(pending.value.path()).read_bytes() == linked.read_bytes()
+
             # Native animation editor: actual download, failure feedback, saved plans and mobile layout.
             motion=root/'motion-fixture';motion.mkdir();source=make_pptx(motion/'demo.pptx')
             original=(source.read_bytes(),source.stat().st_mtime_ns)
@@ -325,7 +393,7 @@ with tempfile.TemporaryDirectory(prefix='slides-ui-') as temporary:
             context.close()
             browser.close()
         assert all((p.read_bytes(), p.stat().st_mtime_ns) == original for p, original in originals.items())
-        print('Vue browser checks passed: all sort modes, pins, filters, tags, dialogs, bulk selection/actions, upload/history failures, search, keyboard, desktop/mobile, private notes, multi-window reload/reconnect and unchanged originals')
+        print('Vue browser checks passed: all sort modes, pins, filters, tags, dialogs, bulk selection/actions, upload/history failures, search, keyboard, desktop/mobile, private notes, on-demand and linked PPTX downloads, multi-window reload/reconnect and unchanged originals')
     finally:
         server.shutdown()
         thread.join(timeout=5)
