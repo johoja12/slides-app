@@ -1,5 +1,7 @@
 import converterURL from "../node_modules/dom-to-pptx/dist/dom-to-pptx.bundle.js?url";
 
+import { renderGradientBackground } from "./pptx-background";
+
 type Converter = {
   exportToPptx(
     slides: Element[],
@@ -63,6 +65,7 @@ export async function convertHtmlDeck(
   const style = doc.createElement("style");
   style.textContent = "slides-player { display: none !important }";
   doc.head.append(style);
+  const backgrounds: HTMLCanvasElement[] = [];
   try {
     for (const slide of slides) {
       slide.removeAttribute("hidden");
@@ -76,6 +79,8 @@ export async function convertHtmlDeck(
       const { width, height } = slide.getBoundingClientRect();
       if (!width || !height)
         throw new Error("A slide could not be laid out for PowerPoint export.");
+      const background = await renderGradientBackground(slide, win);
+      if (background) backgrounds.push(background);
     }
     const blob = await win.domToPptx.exportToPptx(slides, {
       skipDownload: true,
@@ -96,6 +101,7 @@ export async function convertHtmlDeck(
     return { blob, htmlSha };
   } finally {
     style.remove();
+    backgrounds.forEach((background) => background.remove());
     slides.forEach((slide, index) => {
       const { style, hidden } = previous[index];
       if (style === null) slide.removeAttribute("style");

@@ -1,4 +1,5 @@
 """Optional browser regression checks: pip install playwright; playwright install chromium."""
+import base64
 import importlib.util
 from zipfile import ZipFile
 import json
@@ -290,7 +291,12 @@ with tempfile.TemporaryDirectory(prefix='slides-ui-') as temporary:
             html_export = root / 'html-export'
             html_export.mkdir()
             html_source = html_export / 'index.html'
-            html = ('<section data-slide data-pptx-slide="1" style="width:320px;height:180px">'
+            html = ('<style>[data-pptx-slide]{position:relative;background:'
+                    'radial-gradient(circle at left top, red, transparent 65%),'
+                    'radial-gradient(circle at right top, blue, transparent 65%), black}'
+                    '[data-pptx-slide]::before{content:"";position:absolute;bottom:0;left:0;'
+                    'width:100px;height:60px;background:radial-gradient(ellipse at left bottom,lime,transparent 95%)}'
+                    '</style><section data-slide data-pptx-slide="1" style="width:320px;height:180px">'
                     '<h1 data-pptx-animation="fade-in" data-pptx-text="First slide">First slide</h1></section>'
                     '<section data-slide style="width:320px;height:180px"><h1>Second slide</h1></section>')
             html_source.write_text(html)
@@ -315,6 +321,18 @@ with tempfile.TemporaryDirectory(prefix='slides-ui-') as temporary:
                 with ZipFile(pending.value.path()) as pptx:
                     first = pptx.read('ppt/slides/slide1.xml')
                     assert b'First slide' in first and b'<p:timing>' in first
+                    assert first.index(b'<p:pic>') < first.index(b'First slide')
+                    image = next(name for name in pptx.namelist() if name.startswith('ppt/media/') and name.endswith('.png'))
+                    pixels = page.evaluate("""async (src) => {
+                      const img = new Image(); img.src = src; await img.decode();
+                      const canvas = document.createElement('canvas');
+                      canvas.width = img.width; canvas.height = img.height;
+                      const ctx = canvas.getContext('2d'); ctx.drawImage(img, 0, 0);
+                      return [[2, 2], [img.width - 3, 2], [2, img.height - 3]]
+                        .map(([x,y]) => Array.from(ctx.getImageData(x,y,1,1).data));
+                    }""", 'data:image/png;base64,' + base64.b64encode(pptx.read(image)).decode())
+                    assert all(pixel[channel] > 220 for channel, pixel in enumerate(
+                        [pixels[0], pixels[2], pixels[1]])), pixels
                     assert b'Second slide' in pptx.read('ppt/slides/slide2.xml')
                 expect(deck.locator('section').get_by_text('Second slide')).to_be_visible()
                 expect(deck.locator('section').get_by_text('First slide')).to_be_hidden()
