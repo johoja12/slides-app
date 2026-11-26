@@ -58,10 +58,13 @@ async function downloadPptx() {
     }
     const url = URL.createObjectURL(file);
     link.href = url;
-    link.download = props.data.filename
-      .split("/")
-      .pop()!
-      .replace(/\.html$/i, ".pptx");
+    const title = props.data.title
+      .replace(/[<>:"/\\|?*\p{Cc}]/gu, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 120)
+      .replace(/[. ]+$/, "");
+    link.download = `${title || props.data.name}.pptx`;
     document.body.append(link);
     link.click();
     link.remove();

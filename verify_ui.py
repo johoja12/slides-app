@@ -317,7 +317,7 @@ with tempfile.TemporaryDirectory(prefix='slides-ui-') as temporary:
                     page.unroute('**/html-pptx-motion/**')
                 with page.expect_download() as pending:
                     button.click()
-                assert pending.value.suggested_filename == 'index.pptx'
+                assert pending.value.suggested_filename == 'Html Export.pptx'
                 with ZipFile(pending.value.path()) as pptx:
                     first = pptx.read('ppt/slides/slide1.xml')
                     assert b'First slide' in first and b'<p:timing>' in first
