@@ -681,9 +681,9 @@ def deck_view(entry,filename,token=None):
         source=url_for('shared_pptx',token=token,filename=filename,embedded='1') if filename.lower().endswith('.pptx') else url_for('shared_file',token=token,filename=filename,embedded='1')
     else:
         source=url_for('pptx_player',name=name,filename=filename) if filename.lower().endswith('.pptx') else url_for('deck',name=name,filename=filename,embedded='1')
-    values=dict(name=name,filename=filename,revision=getattr(g,'revision',None),title=entry['title'],source=source,formats=linked_formats(entry,filename,token),active_format='pptx' if filename.lower().endswith('.pptx') else 'html')
+    values=dict(name=name,filename=filename,revision=getattr(g,'revision',None),title=entry['title'],source=source,active_format='pptx' if filename.lower().endswith('.pptx') else 'html')
     if token:
-        return render_template('viewer.html',shared=True,**values)
+        return render_template('viewer.html',shared=True,formats=linked_formats(entry,filename,token),**values)
     return ui_page('viewer',presenter_url=url_for('presenter',name=name,filename=filename),**values)
 
 

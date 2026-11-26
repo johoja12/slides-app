@@ -153,15 +153,6 @@ function openPresenter(event: MouseEvent) {
       "Popup blocked. Allow popups or open Presenter tools in a new tab.";
   }
 }
-function formatURL(value: string | undefined) {
-  if (!value) return "";
-  try {
-    const hash = frame.value?.contentWindow?.location.hash || "";
-    return value + (/^#\d+$/.test(hash) ? hash : "");
-  } catch {
-    return value;
-  }
-}
 onMounted(() => {
   document.body.classList.add("viewer-page");
   window.addEventListener("message", receive);
@@ -177,26 +168,8 @@ onBeforeUnmount(() => {
     <nav v-if="!audience" aria-label="Presentation navigation">
       <a href="/" target="_top">← Back to library</a
       ><span class="viewer-title">{{ data.title }}</span>
-      <div v-if="data.formats.html && data.formats.pptx" class="format-switch">
-        <a
-          class="format-link"
-          :href="formatURL(data.formats.html)"
-          :aria-current="data.active_format === 'html' ? 'page' : undefined"
-          >HTML</a
-        ><a
-          class="format-link"
-          :href="formatURL(data.formats.pptx)"
-          :aria-current="data.active_format === 'pptx' ? 'page' : undefined"
-          >PowerPoint</a
-        ><a
-          v-if="data.active_format === 'html'"
-          :href="data.formats.download_pptx"
-          download
-          >Download PPTX ↓</a
-        >
-      </div>
       <UiButton
-        v-if="data.active_format === 'html' && !data.formats.download_pptx"
+        v-if="data.active_format === 'html'"
         :disabled="exporting"
         @click="downloadPptx"
         >{{ exporting ? "Generating PPTX…" : "Download PPTX ↓" }}</UiButton

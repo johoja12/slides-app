@@ -130,7 +130,7 @@ print(f'{checks} total checks passed, including PPTX preview/download, cache inv
 with mod.app.test_request_context('/'):
  entry=next(e for e in mod.catalog() if e['name']=='demo')
  check(entry['linked_formats'] and entry['format_files']['pptx']=='sample.pptx')
-r=c.get('/view/demo/index.html',base_url=origin,headers={'Accept':'application/json'});check(r.json['formats']['download_pptx']=='/decks/demo/sample.pptx' and r.json['active_format']=='html')
+r=c.get('/view/demo/index.html',base_url=origin,headers={'Accept':'application/json'});check('formats' not in r.json and r.json['active_format']=='html')
 r=c.get('/view/demo/sample.pptx',base_url=origin,headers={'Accept':'application/json'});check(r.json['active_format']=='pptx' and r.json['source']=='/pptx/demo/sample.pptx')
 r=c.post('/shares',base_url=origin,data={'csrf':csrf,'deck':'demo','days':'7'})
 link=re.search(rb'id="share-link" readonly value="([^"]+)"',r.data).group(1).decode();share_path=__import__('urllib.parse',fromlist=['urlsplit']).urlsplit(link).path

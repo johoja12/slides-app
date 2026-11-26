@@ -346,12 +346,20 @@ with tempfile.TemporaryDirectory(prefix='slides-ui-') as temporary:
             page.goto(view + '?audience=1')
             expect(page.get_by_role('button', name='Download PPTX')).to_have_count(0)
             linked = make_pptx(html_export / 'index.pptx')
+            original_pptx = linked.read_bytes()
             for width in (1440, 390):
                 page.set_viewport_size({'width': width, 'height': 900})
                 page.goto(view)
+                expect(page.get_by_role('link', name='Download PPTX')).to_have_count(0)
                 with page.expect_download() as pending:
-                    page.get_by_role('link', name='Download PPTX').click()
-                assert Path(pending.value.path()).read_bytes() == linked.read_bytes()
+                    page.get_by_role('button', name='Download PPTX').click()
+                with ZipFile(pending.value.path()) as pptx:
+                    assert b'New current deck' in pptx.read('ppt/slides/slide1.xml')
+            assert linked.read_bytes() == original_pptx
+            page.goto(origin)
+            row('Html Export').locator('summary').click()
+            expect(row('Html Export').get_by_role('link', name='Download PPTX')).to_have_count(0)
+            expect(row('Html Export').get_by_role('link', name='Present')).to_be_visible()
 
             # Native animation editor: actual download, failure feedback, saved plans and mobile layout.
             motion=root/'motion-fixture';motion.mkdir();source=make_pptx(motion/'demo.pptx')
@@ -393,7 +401,7 @@ with tempfile.TemporaryDirectory(prefix='slides-ui-') as temporary:
             context.close()
             browser.close()
         assert all((p.read_bytes(), p.stat().st_mtime_ns) == original for p, original in originals.items())
-        print('Vue browser checks passed: all sort modes, pins, filters, tags, dialogs, bulk selection/actions, upload/history failures, search, keyboard, desktop/mobile, private notes, on-demand and linked PPTX downloads, multi-window reload/reconnect and unchanged originals')
+        print('Vue browser checks passed: all sort modes, pins, filters, tags, dialogs, bulk selection/actions, upload/history failures, search, keyboard, desktop/mobile, private notes, HTML-sourced PPTX downloads, multi-window reload/reconnect and unchanged originals')
     finally:
         server.shutdown()
         thread.join(timeout=5)

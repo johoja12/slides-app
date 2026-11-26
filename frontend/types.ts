@@ -86,7 +86,6 @@ export interface ViewerData {
   revision: number | null;
   title: string;
   source: string;
-  formats: { html?: string; pptx?: string; download_pptx?: string };
   active_format: string;
   presenter_url: string;
 }

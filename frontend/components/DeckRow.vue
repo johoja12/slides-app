@@ -5,7 +5,6 @@ import {
   errorMessage,
   formData,
   localDate,
-  pathFor,
   request,
   useCsrf,
 } from "../composables/api";
@@ -146,32 +145,9 @@ async function saveTags() {
           </div></UiField
         >
       </form>
-      <div v-if="deck.linked_formats" class="file-row linked-presentation">
-        <span class="file-format">DECK</span
-        ><span class="file-name">{{ deck.title }}</span
-        ><a
-          class="file-action"
-          :href="pathFor('view', deck.name, deck.format_files.html)"
-          >View HTML →</a
-        ><a
-          class="file-action"
-          :href="pathFor('view', deck.name, deck.format_files.pptx)"
-          >View PPTX →</a
-        ><a
-          class="file-action"
-          :href="pathFor('decks', deck.name, deck.format_files.pptx)"
-          download
-          >Download PPTX ↓</a
-        >
-      </div>
       <template v-for="file in deck.files" :key="file.name"
         ><div
-          v-if="
-            !deck.linked_formats ||
-            ![deck.format_files.html, deck.format_files.pptx].includes(
-              file.name,
-            )
-          "
+          v-if="!deck.linked_formats || file.name !== deck.format_files.pptx"
           class="file-row"
         >
           <span class="file-format">{{ file.format }}</span
@@ -204,7 +180,11 @@ async function saveTags() {
       >
       <div class="animated-exports">
         <AnimatedPptx
-          v-for="file in deck.files.filter((file) => file.format === 'PPTX')"
+          v-for="file in deck.files.filter(
+            (file) =>
+              file.format === 'PPTX' &&
+              (!deck.linked_formats || file.name !== deck.format_files.pptx),
+          )"
           :key="file.name"
           :name="deck.name"
           :filename="file.name"
