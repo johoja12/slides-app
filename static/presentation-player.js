@@ -243,7 +243,7 @@
           automaticStage.getBoundingClientRect().top +
           automaticStage.scrollTop,
       );
-      const scale = Math.min(
+      let scale = Math.min(
         1,
         automaticStage.clientWidth / Math.max(offsetWidth, scrollWidth),
         (automaticStage.clientHeight - topInset - 1) /
@@ -253,6 +253,19 @@
       fittedSlide.style.setProperty("--slides-fit-width", `${offsetWidth}px`);
       fittedSlide.style.setProperty("--slides-fit-scale", String(scale));
       fittedSlide.setAttribute("data-player-fit", "");
+      // Zoom can change line wrapping and round individual CSS lengths.
+      const stageBottom = automaticStage.getBoundingClientRect().bottom;
+      for (let pass = 0; pass < 3; pass++) {
+        const bounds = fittedSlide.getBoundingClientRect();
+        const height = Math.max(
+          bounds.height,
+          fittedSlide.scrollHeight * scale,
+        );
+        const available = stageBottom - bounds.top;
+        if (height <= available || available <= 1) break;
+        scale *= (available - 1) / height;
+        fittedSlide.style.setProperty("--slides-fit-scale", String(scale));
+      }
     }
     hide.textContent +=
       "@media screen{[data-player-fit]{box-sizing:border-box!important;width:var(--slides-fit-width)!important;zoom:var(--slides-fit-scale);margin-inline:auto}}";
