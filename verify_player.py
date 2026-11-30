@@ -43,15 +43,17 @@ with tempfile.TemporaryDirectory(prefix='slides-player-') as temporary:
    for name in (*htmls,'pptx'):
     path=f'/view/player-{name}/'+('demo.pptx' if name=='pptx' else 'index.html')
     page.goto(site+path);frame=page.frame_locator('iframe');player=frame.locator('slides-player')
-    expect(player.locator('.counter')).to_have_text('Slide 1 / 3')
+    def counter(slide, step=1):
+     return f'Slide {slide} / 3' + (f' · Step {step} / 2' if name in ('canonical','policy') else '')
+    expect(player.locator('.counter')).to_have_text(counter(1))
     labels=player.locator('footer button').evaluate_all('(buttons)=>buttons.map(b=>b.id)')
     if shared_labels is None:shared_labels=labels
     assert labels==shared_labels
     player.get_by_role('button',name='Next',exact=True).click()
-    expect(player.locator('.counter')).to_have_text('Slide 1 / 3' if name in ('canonical','policy') else 'Slide 2 / 3')
+    expect(player.locator('.counter')).to_have_text(counter(1, 2) if name in ('canonical','policy') else counter(2))
     if name in ('canonical','policy'):
-     expect(player.locator('.step')).to_have_text('Step 2 / 2')
-     player.get_by_role('button',name='Next',exact=True).click();expect(player.locator('.counter')).to_have_text('Slide 2 / 3')
+     expect(player.locator('.counter')).to_have_text(counter(1, 2))
+     player.get_by_role('button',name='Next',exact=True).click();expect(player.locator('.counter')).to_have_text(counter(2))
     for width,height in ((320,720),(390,844),(844,390),(1440,1000)):
      page.set_viewport_size({'width':width,'height':height})
      assert player.locator('footer').evaluate('(el)=>el.scrollWidth<=el.clientWidth')
@@ -70,8 +72,8 @@ with tempfile.TemporaryDirectory(prefix='slides-player-') as temporary:
      dialog=player.get_by_role('dialog',name='Jump to slide');expect(dialog.locator('.card')).to_have_count(3)
      before=player.locator('.counter').text_content();page.keyboard.press('ArrowRight');expect(player.locator('.counter')).to_have_text(before)
      assert dialog.locator('.picture').first.evaluate('(el)=>el.getBoundingClientRect().height / el.getBoundingClientRect().width > 0.5')
-     dialog.get_by_role('button',name='Last slide',exact=False).click();expect(player.locator('.counter')).to_have_text('Slide 3 / 3')
-     toggle.click();dialog.locator('.card').first.click();expect(player.locator('.counter')).to_have_text('Slide 1 / 3')
+     dialog.get_by_role('button',name='Last slide',exact=False).click();expect(player.locator('.counter')).to_have_text(counter(3))
+     toggle.click();dialog.locator('.card').first.click();expect(player.locator('.counter')).to_have_text(counter(1))
      toggle.click();page.keyboard.press('Escape');expect(toggle).to_be_focused()
     if name in ('canvas','policy'):
      expect(frame.locator('.ui' if name=='canvas' else '.presenter-controls')).not_to_be_visible()
@@ -84,10 +86,10 @@ with tempfile.TemporaryDirectory(prefix='slides-player-') as temporary:
        const end=new Touch({identifier:1,target,clientX:100,clientY:200});
        target.dispatchEvent(new TouchEvent('touchend',{touches:[],changedTouches:[end],bubbles:true,cancelable:true}));
      }''')
-     expect(player.locator('.step')).to_have_text('Step 2 / 2')
+     expect(player.locator('.counter')).to_have_text(counter(1, 2))
      content.evaluate('slidesPlayerController.go(0)')
     # One captured arrow press advances exactly one step/slide despite legacy handlers.
-    frame.locator('body').press('ArrowRight');expect(player.locator('.counter')).to_have_text('Slide 1 / 3' if name in ('canonical','policy') else 'Slide 2 / 3')
+    frame.locator('body').press('ArrowRight');expect(player.locator('.counter')).to_have_text(counter(1, 2) if name in ('canonical','policy') else counter(2))
    # Same public chrome and scoped sources on an anonymous share; no private bootstrap.
    response=client.post('/shares',base_url=origin,data={'csrf':csrf,'deck':'player-sections','days':'7'})
    share=urlsplit(re.search(rb'id="share-link" readonly value="([^"]+)"',response.data).group(1).decode()).path
