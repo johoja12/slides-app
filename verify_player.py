@@ -57,7 +57,13 @@ with tempfile.TemporaryDirectory(prefix='slides-player-') as temporary:
     for width,height in ((320,720),(390,844),(844,390),(1440,1000)):
      page.set_viewport_size({'width':width,'height':height})
      assert player.locator('footer').evaluate('(el)=>el.scrollWidth<=el.clientWidth')
-     if name=='canonical':
+     if name=='canonical' and width<=550:
+      stage=frame.locator('[data-slides-stage]')
+      expect(stage).to_have_attribute('data-player-scroll','')
+      assert stage.evaluate('(el)=>el.scrollHeight > el.clientHeight')
+      stage.evaluate('(el)=>el.scrollTop=el.scrollHeight')
+      assert stage.evaluate('(el)=>el.scrollTop>0')
+     if name=='canonical' and width>550:
       content=page.frames[1]
       content.wait_for_function('''() => {
        const slide=document.querySelector('[data-slide]').getBoundingClientRect();

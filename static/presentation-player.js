@@ -230,11 +230,14 @@
     let fittedSlide;
     function fitSlide() {
       if (!automaticStage) return;
-      fittedSlide?.removeAttribute("data-player-fit");
+      const previous = fittedSlide;
+      previous?.removeAttribute("data-player-fit");
+      automaticStage.removeAttribute("data-player-scroll");
       fittedSlide = [
         ...automaticStage.querySelectorAll(":scope > [data-slide]"),
       ].find((slide) => slide.getClientRects().length > 0);
       if (!fittedSlide) return;
+      if (fittedSlide !== previous) automaticStage.scrollTo(0, 0);
       const { offsetWidth, offsetHeight, scrollHeight, scrollWidth } =
         fittedSlide;
       const topInset = Math.max(
@@ -249,6 +252,10 @@
         (automaticStage.clientHeight - topInset - 1) /
           Math.max(offsetHeight, scrollHeight),
       );
+      if (automaticStage.clientWidth <= 550 && scale < 0.7) {
+        automaticStage.setAttribute("data-player-scroll", "");
+        return;
+      }
       if (!(scale > 0 && scale < 1)) return;
       fittedSlide.style.setProperty("--slides-fit-width", `${offsetWidth}px`);
       fittedSlide.style.setProperty("--slides-fit-scale", String(scale));
@@ -268,7 +275,7 @@
       }
     }
     hide.textContent +=
-      "@media screen{[data-player-fit]{box-sizing:border-box!important;width:var(--slides-fit-width)!important;zoom:var(--slides-fit-scale);margin-inline:auto}}";
+      "@media screen{[data-player-fit]{box-sizing:border-box!important;width:var(--slides-fit-width)!important;zoom:var(--slides-fit-scale);margin-inline:auto}[data-player-scroll]{overflow:auto!important}[data-player-scroll] table:has(tr > :nth-child(4)){min-width:24rem}}";
     function resize() {
       const top = $("header").getBoundingClientRect().height,
         bottom = $("footer").getBoundingClientRect().height;
@@ -489,7 +496,7 @@
           (node) =>
             node instanceof Element &&
             node.matches(
-              "a,button,input,select,textarea,summary,[contenteditable=true]",
+              "a,button,input,select,textarea,summary,[contenteditable=true],[data-player-scroll]",
             ),
         )
       )
