@@ -224,18 +224,51 @@
       },
     };
     window.slidesPlayerController = controller;
+    const automaticStage = !adapter.resize
+      ? document.querySelector("[data-slides-stage]")
+      : null;
+    let fittedSlide;
+    function fitSlide() {
+      if (!automaticStage) return;
+      fittedSlide?.removeAttribute("data-player-fit");
+      fittedSlide = [
+        ...automaticStage.querySelectorAll(":scope > [data-slide]"),
+      ].find((slide) => slide.getClientRects().length > 0);
+      if (!fittedSlide) return;
+      const { offsetWidth, offsetHeight, scrollHeight, scrollWidth } =
+        fittedSlide;
+      const topInset = Math.max(
+        0,
+        fittedSlide.getBoundingClientRect().top -
+          automaticStage.getBoundingClientRect().top +
+          automaticStage.scrollTop,
+      );
+      const scale = Math.min(
+        1,
+        automaticStage.clientWidth / Math.max(offsetWidth, scrollWidth),
+        (automaticStage.clientHeight - topInset - 1) /
+          Math.max(offsetHeight, scrollHeight),
+      );
+      if (!(scale > 0 && scale < 1)) return;
+      fittedSlide.style.setProperty("--slides-fit-width", `${offsetWidth}px`);
+      fittedSlide.style.setProperty("--slides-fit-scale", String(scale));
+      fittedSlide.setAttribute("data-player-fit", "");
+    }
+    hide.textContent +=
+      "@media screen{[data-player-fit]{box-sizing:border-box!important;width:var(--slides-fit-width)!important;zoom:var(--slides-fit-scale);margin-inline:auto}}";
     function resize() {
       const top = $("header").getBoundingClientRect().height,
         bottom = $("footer").getBoundingClientRect().height;
-      const stage = document.querySelector("[data-slides-stage]");
-      if (stage && !adapter.resize)
-        Object.assign(stage.style, {
+      if (automaticStage) {
+        Object.assign(automaticStage.style, {
           position: "fixed",
           left: "0",
           right: "0",
           top: `${top}px`,
           bottom: `${bottom}px`,
         });
+        fitSlide();
+      }
       adapter.resize?.({
         top,
         bottom,
@@ -324,6 +357,7 @@
       const value = `${s.index}/${s.count}/${s.step}/${s.steps}`;
       if (value !== positionSignature) {
         positionSignature = value;
+        fitSlide();
         dispatchEvent(new Event("slides-position-change"));
       }
     }
@@ -504,6 +538,10 @@
     observer.observe($("header"));
     observer.observe($("footer"));
     addEventListener("resize", resize);
+    if (automaticStage) {
+      automaticStage.addEventListener("load", fitSlide, true);
+      document.fonts?.ready.then(fitSlide);
+    }
     document.addEventListener("fullscreenchange", resize);
     addEventListener("slides-change", () => {
       sync();

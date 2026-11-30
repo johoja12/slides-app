@@ -15,7 +15,7 @@ from verify_motion import make_pptx
 fixture=runpy.run_path(str(Path(__file__).with_name('verify.py')))
 mod,root,client,csrf,origin=(fixture[key] for key in ('mod','root','c','csrf','origin'))
 htmls={
- 'canonical':'''<main data-slides-stage><h1 id="native-position">Synthetic content</h1></main><script>let index=0,step=0;const titles=['One','Two','Three'];window.slidesDeck={version:1,titles,getState:()=>({index,count:3,step,steps:2}),go:n=>{index=n;step=0;history.replaceState(null,'','#'+(n+1));},next:()=>{if(step===0)step=1;else{index=Math.min(2,index+1);step=0}},previous:()=>{if(step)step=0;else index=Math.max(0,index-1)}};</script>''',
+ 'canonical':'''<main data-slides-stage style="overflow:auto"><section data-slide style="max-width:1000px;margin:auto;height:1000px;position:relative"><h1 id="native-position">Synthetic content</h1><p id="slide-end" style="position:absolute;bottom:0;margin:0">End of slide</p></section></main><script>let index=0,step=0;const titles=['One','Two','Three'];window.slidesDeck={version:1,titles,getState:()=>({index,count:3,step,steps:2}),go:n=>{index=n;step=0;history.replaceState(null,'','#'+(n+1));},next:()=>{if(step===0)step=1;else{index=Math.min(2,index+1);step=0}},previous:()=>{if(step)step=0;else index=Math.max(0,index-1)}};</script>''',
  'policy':'''<main id="slide"><h1>Synthetic builds</h1></main><div class="presenter-controls"><button id="play">Play</button><button id="replay">Replay</button></div><button id="slide-picker-toggle">Old picker</button><script>let slide=0,build=0;window.policyDeck={titles:['One','Two','Three'],getState:()=>({slide,build,builds:1,total:3,playing:false}),go:n=>{slide=n;build=0;},next:()=>{if(build===0)build=1;else{slide=Math.min(2,slide+1);build=0}},prev:()=>{if(build)build=0;else slide=Math.max(0,slide-1)}};document.addEventListener('keydown',e=>{if(e.key==='ArrowRight')policyDeck.next()});</script>''',
  'canvas':'''<h1 id="native-position">One</h1><div class="ui"><button id="pause">Pause</button><button id="replay">Replay</button></div><script>const slides = [];slides.push({h:'One'},{h:'Two'},{h:'Three'});let idx=0;function go(n){idx=Math.min(2,Math.max(0,n));document.querySelector('#native-position').textContent=slides[idx].h;location.hash=String(idx+1)}function fit(){}document.addEventListener('keydown',e=>{if(e.key==='ArrowRight')go(idx+1)});</script>''',
  'sections':'<section data-slide data-title="One"><h1>One</h1></section><section data-slide data-title="Two"><h1>Two</h1></section><section data-slide data-title="Three"><h1>Three</h1></section>',
@@ -55,6 +55,17 @@ with tempfile.TemporaryDirectory(prefix='slides-player-') as temporary:
     for width,height in ((320,720),(390,844),(844,390),(1440,1000)):
      page.set_viewport_size({'width':width,'height':height})
      assert player.locator('footer').evaluate('(el)=>el.scrollWidth<=el.clientWidth')
+     if name=='canonical':
+      content=page.frames[1]
+      content.wait_for_function('''() => {
+       const slide=document.querySelector('[data-slide]').getBoundingClientRect();
+       const end=document.querySelector('#slide-end').getBoundingClientRect();
+       const chrome=document.querySelector('slides-player').shadowRoot;
+       return slide.top >= chrome.querySelector('header').getBoundingClientRect().bottom - 1 &&
+         end.bottom <= chrome.querySelector('footer').getBoundingClientRect().top + 1 &&
+         slide.right <= innerWidth + 1 && slide.width > 0;
+      }''')
+
      toggle=player.get_by_role('button',name='Open slide thumbnails');toggle.click()
      dialog=player.get_by_role('dialog',name='Jump to slide');expect(dialog.locator('.card')).to_have_count(3)
      before=player.locator('.counter').text_content();page.keyboard.press('ArrowRight');expect(player.locator('.counter')).to_have_text(before)

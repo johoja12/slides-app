@@ -63,7 +63,8 @@ export async function convertHtmlDeck(
     hidden: slide.getAttribute("hidden"),
   }));
   const style = doc.createElement("style");
-  style.textContent = "slides-player { display: none !important }";
+  style.textContent =
+    "slides-player { display: none !important } [data-player-fit] { zoom: 1 !important }";
   doc.head.append(style);
   const backgrounds: HTMLCanvasElement[] = [];
   try {
