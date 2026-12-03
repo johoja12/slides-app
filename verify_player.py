@@ -77,6 +77,12 @@ with tempfile.TemporaryDirectory(prefix='slides-player-') as temporary:
      toggle=player.get_by_role('button',name='Open slide thumbnails');toggle.click()
      dialog=player.get_by_role('dialog',name='Jump to slide');expect(dialog.locator('.card')).to_have_count(3)
      before=player.locator('.counter').text_content();page.keyboard.press('ArrowRight');expect(player.locator('.counter')).to_have_text(before)
+     assert dialog.evaluate("""el => {
+      const drawer = el.getBoundingClientRect();
+      const cards = el.querySelectorAll('.card');
+      const first = cards[0].getBoundingClientRect(), second = cards[1].getBoundingClientRect();
+      return drawer.left === 0 && drawer.right < innerWidth && first.left === second.left && first.bottom < second.top;
+     }""")
      assert dialog.locator('.picture').first.evaluate('(el)=>el.getBoundingClientRect().height / el.getBoundingClientRect().width > 0.5')
      dialog.get_by_role('button',name='Last slide',exact=False).click();expect(player.locator('.counter')).to_have_text(counter(3))
      toggle.click();dialog.locator('.card').first.click();expect(player.locator('.counter')).to_have_text(counter(1))
