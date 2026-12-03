@@ -592,12 +592,23 @@ def presentation_file(path):
     html=raw.decode('utf-8')
     # The application always supplies player chrome; original bytes stay read-only.
     version=hashlib.sha256(raw).hexdigest()
+    identity = hashlib.sha256(str(path).encode()).hexdigest()
+    cached = STATE / 'slide-navigation' / identity / version
+    thumbnail = request.args.get('nav-thumbnail')
+    if thumbnail is not None:
+        if not re.fullmatch(r'[1-9][0-9]{0,2}', thumbnail) or request.args.get('v') != version:
+            abort(404)
+        image = cached / f'slide-{int(thumbnail):02}.png'
+        if not image.is_file() or image.is_symlink():
+            abort(404)
+        return send_file(image, mimetype='image/png', conditional=True)
+    cached_thumbnails = (cached / 'slide-01.png').is_file()
     manifest=path.parent/'navigation'/'thumbnails.json'
     thumbnails=False
     if manifest.is_file() and not manifest.is_symlink():
         try: thumbnails=json.loads(manifest.read_text()).get('source_sha256')==version
         except (OSError,ValueError): pass
-    scripts='<script src="'+url_for('slide_navigation')+'" data-thumbnails="'+('yes' if thumbnails else 'no')+'" data-version="'+version+'"></script><script src="'+url_for('presentation_channel')+'"></script>'
+    scripts='<script src="'+url_for('slide_navigation')+'" data-thumbnails="'+('cache' if cached_thumbnails else 'yes' if thumbnails else 'no')+'" data-version="'+version+'"></script><script src="'+url_for('presentation_channel')+'"></script>'
     if '</body>' in html:html=html.rsplit('</body>',1)[0]+scripts+'</body>'+html.rsplit('</body>',1)[1]
     else:html+=scripts
     return Response(html,mimetype='text/html')

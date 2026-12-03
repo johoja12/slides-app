@@ -72,12 +72,17 @@
         previous: () => go(idx - 1),
         titles: slides.map((s, i) => s.h || `Slide ${i + 1}`),
         thumbnails:
-          options.thumbnails === "yes"
+          options.thumbnails === "cache"
             ? slides.map(
                 (_, i) =>
-                  `navigation/thumbnails/slide-${String(i + 1).padStart(2, "0")}.png?v=${encodeURIComponent(options.version || "")}`,
+                  `?embedded=1&nav-thumbnail=${i + 1}&v=${encodeURIComponent(options.version || "")}`,
               )
-            : [],
+            : options.thumbnails === "yes"
+              ? slides.map(
+                  (_, i) =>
+                    `navigation/thumbnails/slide-${String(i + 1).padStart(2, "0")}.png?v=${encodeURIComponent(options.version || "")}`,
+                )
+              : [],
         ...(nativeControls(".ui #pause")
           ? { play: () => click(".ui #pause") }
           : {}),

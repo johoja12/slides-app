@@ -1,4 +1,4 @@
-import importlib.util,json,os,secrets,sys,tempfile,time
+import hashlib,importlib.util,json,os,secrets,sys,tempfile,time
 from pathlib import Path
 from werkzeug.security import generate_password_hash
 base=Path(tempfile.mkdtemp(prefix='slides-tests-'))
@@ -140,8 +140,21 @@ check(b'Back to library' not in r.data and b'id="share-dialog"' not in r.data)
 check(guest.get(share_path+'_view/sample.pptx',base_url=origin).status_code==200)
 r=guest.get(share_path+'index.html?embedded=1',base_url=origin);check(r.data.startswith(b'<h1>Deck</h1>') and b'/assets/slide-navigation.js' in r.data and b'/assets/presentation-channel.js' in r.data)
 check(guest.get(share_path+'_view/../other/index.html',base_url=origin).status_code==404)
+source=root/'demo/index.html'
+source_digest=hashlib.sha256(source.read_bytes()).hexdigest()
+cache=mod.STATE/'slide-navigation'/hashlib.sha256(str(source).encode()).hexdigest()/source_digest
+cache.mkdir(parents=True)
+(cache/'slide-01.png').write_bytes(b'synthetic scoped thumbnail')
+query=f'?embedded=1&nav-thumbnail=1&v={source_digest}'
+check(c.get('/decks/demo/index.html'+query,base_url=origin).data==b'synthetic scoped thumbnail')
+check(guest.get('/decks/demo/index.html'+query,base_url=origin).status_code==302)
+check(guest.get(share_path+'index.html'+query,base_url=origin).data==b'synthetic scoped thumbnail')
+check(guest.get(share_path+'index.html'+query+'stale',base_url=origin).status_code==404)
+check(not (root/'demo/navigation').exists())
+
 with mod.db() as conn:conn.execute('UPDATE shares SET revoked=1 WHERE token=?',(mod.token_hash(share_path.split('/')[2]),))
 check(guest.get(share_path+'_view/sample.pptx',base_url=origin).status_code==404)
+check(guest.get(share_path+'index.html'+query,base_url=origin).status_code==404)
 (root/'demo/other.pptx').write_bytes(b'other-content')
 with mod.app.test_request_context('/'):
  check(not next(e for e in mod.catalog() if e['name']=='demo')['linked_formats'])

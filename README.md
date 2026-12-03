@@ -81,7 +81,7 @@ Optional browser regression checks (synthetic HTTPS server and temporary state o
 
 These cover favorites/pins, all sort modes, search, expanded folders, reload persistence, failed saves, keyboard controls and desktop/mobile layout. They require `openssl` and save preview screenshots under `/tmp/slides-library-{desktop,mobile}.png`.
 
-`refresh-thumbnails.py` is an optional local helper for canvas decks exposing the supported `slides`/`go` API. It requires Playwright and a Chromium browser; run `python refresh-thumbnails.py --help` for inputs. It writes derived files locally and checks that the source file has not changed.
+`refresh-thumbnails.py` is an optional local helper for canvas decks exposing the supported `slides`/`go` API. It requires Playwright and a Chromium browser; run `python refresh-thumbnails.py --help` for inputs. It writes derived files locally and checks that the source file has not changed. Operators can publish the PNGs under `state/slide-navigation/<SHA-256 of the deployed source path>/<SHA-256 of the source bytes>/`. The shared player serves cached PNGs through the same authorized deck and revision route as the HTML.
 
 ## Development
 
